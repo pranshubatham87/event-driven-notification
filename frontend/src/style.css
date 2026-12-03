@@ -1,0 +1,7 @@
+:root { font-family: system-ui, sans-serif; color: #172033; background: #f5f7fb; }
+body { margin: 0; }
+main { max-width: 900px; margin: 0 auto; padding: 3rem 1.5rem; }
+header { display: flex; align-items: baseline; justify-content: space-between; }
+section { background: white; border-radius: 12px; padding: 1.5rem; box-shadow: 0 2px 12px #17203314; }
+li { display: flex; justify-content: space-between; padding: .8rem 0; border-bottom: 1px solid #e8ebf2; }
+.error { color: #b42318; }

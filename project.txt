@@ -1,0 +1,635 @@
+Read , lines 1 to 220
+Completed with input: {
+  "path": "C:\\Users\\batha\\AppData\\Roaming\\Code\\agentSessionData\\3556677e-d438-4047-85d4-fac38e4079bd\\attachments\\f8c5e533-331b-460d-8516-36f1c72bf519\\Pasted text #1.txt",
+  "view_range": [
+    1,
+    220
+  ]
+}
+
+Read , lines 221 to 520
+Completed with input: {
+  "path": "C:\\Users\\batha\\AppData\\Roaming\\Code\\agentSessionData\\3556677e-d438-4047-85d4-fac38e4079bd\\attachments\\f8c5e533-331b-460d-8516-36f1c72bf519\\Pasted text #1.txt",
+  "view_range": [
+    221,
+    520
+  ]
+}
+
+Read , lines 521 to 776
+Completed with input: {
+  "path": "C:\\Users\\batha\\AppData\\Roaming\\Code\\agentSessionData\\3556677e-d438-4047-85d4-fac38e4079bd\\attachments\\f8c5e533-331b-460d-8516-36f1c72bf519\\Pasted text #1.txt",
+  "view_range": [
+    521,
+    776
+  ]
+}
+
+I have the PulseFlow architecture and implementation checklist. What would you like me to do with it?
+
+Ask User
+Completed with input: {
+  "message": "What outcome should I deliver from the attached PulseFlow design?",
+  "requestedSchema": {
+    "properties": {
+      "goal": {
+        "type": "string",
+        "title": "Requested outcome",
+        "description": "Describe the specific implementation, review, or document you want."
+      },
+      "starting_scope": {
+        "type": "string",
+        "title": "Starting scope",
+        "oneOf": [
+          {
+            "const": "foundation",
+            "title": "Foundation: project structure, config, database, migrations"
+          },
+          {
+            "const": "identity",
+            "title": "Identity: auth, sessions, tokens, RBAC"
+          },
+          {
+            "const": "workflows",
+            "title": "Workflows/jobs: lifecycle, state transitions, APIs"
+          },
+          {
+            "const": "async",
+            "title": "Async processing: outbox, RabbitMQ, workers, retries"
+          },
+          {
+            "const": "full_plan",
+            "title": "Create an implementation plan/roadmap only"
+          }
+        ],
+        "default": "foundation"
+      }
+    }
+  }
+}
+
+Find files matching `**/*`
+
+# PulseFlow implementation plan
+
+The workspace at `D:\event_driven_notification` is currently empty, so implementation should begin by scaffolding the repository.
+
+## Recommended approach
+
+Build PulseFlow incrementally as a modular monolith:
+
+- **FastAPI** for the API
+- **PostgreSQL + SQLAlchemy + Alembic** for durable state
+- **Redis** for caching, rate limits, and revocation lookups
+- **RabbitMQ** for durable asynchronous events
+- **Dedicated Python workers** for jobs and notifications
+- **React + TypeScript** for the dashboard
+- **Docker Compose** for local infrastructure
+- **Pytest + HTTPX** for automated testing
+- **Prometheus/OpenTelemetry** for observability
+
+The implementation should prioritize correctness and failure behavior before adding scale-oriented features.
+
+---
+
+## Phase 1 — Repository foundation
+
+### Deliverables
+
+Create:
+
+```text
+pulseflow/
+├── backend/
+├── frontend/
+├── infrastructure/
+├── scripts/
+├── docs/
+├── .env.example
+├── README.md
+└── docker-compose.yml
+```
+
+### Backend foundation
+
+Implement:
+
+- FastAPI application factory
+- Environment-based configuration
+- Structured logging
+- Correlation/request IDs
+- Central exception handlers
+- Stable error response schema
+- Health endpoints
+- Graceful startup and shutdown
+- SQLAlchemy async engine and session management
+- Alembic migrations
+- Dependency injection patterns
+- API versioning under `/api/v1`
+
+### Initial infrastructure
+
+Docker Compose services:
+
+- PostgreSQL
+- Redis
+- RabbitMQ
+- Mailpit
+- API
+
+### Initial validation
+
+- Application starts successfully
+- `/internal/health/live` returns success
+- `/internal/health/ready` verifies dependencies
+- Database migration succeeds
+- Configuration fails explicitly when required secrets are missing
+- No secrets are committed
+
+---
+
+## Phase 2 — Identity and sessions
+
+This should be implemented before workflows because every later resource requires authenticated ownership and authorization.
+
+### Data model
+
+Create tables for:
+
+- `users`
+- `sessions`
+- `refresh_tokens`
+- `access_token_revocations`
+- `password_reset_tokens`
+- `email_verification_tokens`
+- `roles`
+- `permissions`
+- `user_roles`
+- `audit_logs`
+
+Important constraints:
+
+- Unique normalized email
+- Hashed passwords using Argon2id
+- Hashed opaque refresh and reset tokens
+- Refresh-token family and rotation metadata
+- Session expiry and revocation timestamps
+- Unique token identifiers for access-token revocation
+- Single-use reset and verification tokens
+
+### Authentication behavior
+
+Implement:
+
+- Registration
+- Login
+- Short-lived access tokens
+- Opaque refresh tokens
+- Atomic refresh-token rotation
+- Refresh-token replay detection
+- Logout
+- Logout from all sessions
+- Session listing
+- Individual session revocation
+- Password reset
+- Email verification
+- Current-user profile endpoints
+
+### Security controls
+
+- Secure, HTTP-only refresh cookie support
+- SameSite configuration
+- CSRF protection for cookie-authenticated mutations
+- CORS allowlist
+- Security headers
+- Login and reset-request rate limits
+- Account-enumeration-resistant responses
+- Password-change session revocation policy
+- No sensitive credential logging
+
+### Required concurrency tests
+
+- Two simultaneous refresh requests
+- Reuse of a rotated refresh token
+- Concurrent logout and refresh
+- Expired session
+- Revoked access token
+- Password reset token replay
+- Password reset token expiry
+
+---
+
+## Phase 3 — Workflows and job lifecycle
+
+### Core entities
+
+Create:
+
+- `workflows`
+- `workflow_versions`
+- `workflow_runs`
+- `jobs`
+- `job_attempts`
+- `idempotency_keys`
+- `outbox_events`
+
+Suggested job states:
+
+```text
+queued
+running
+succeeded
+failed
+retry_wait
+cancelled
+dead_lettered
+uncertain
+```
+
+Suggested workflow states:
+
+```text
+active
+paused
+archived
+```
+
+### API functionality
+
+Implement:
+
+- Create workflow
+- List workflows with pagination
+- View workflow
+- Update workflow
+- Archive workflow
+- Pause and resume workflow
+- Trigger a run
+- List workflow runs
+- Inspect jobs
+- Cancel eligible jobs
+
+### Transaction requirements
+
+For workflow execution:
+
+1. Validate ownership and permissions.
+2. Validate the idempotency key.
+3. Create the workflow run and initial jobs.
+4. Insert an outbox event in the same transaction.
+5. Commit all state atomically.
+6. Publish the event asynchronously from the outbox.
+
+### Authorization
+
+Every resource query must enforce ownership or administrative permission. Avoid allowing callers to retrieve an object by ID before authorization is checked.
+
+### Concurrency tests
+
+- Duplicate run request with the same idempotency key
+- Two pause requests
+- Pause versus resume race
+- Cancel versus worker claim race
+- Concurrent workflow updates
+- Unauthorized access using another user's IDs
+
+---
+
+## Phase 4 — Reliable asynchronous processing
+
+### Messaging
+
+Implement:
+
+- RabbitMQ connection management
+- Durable exchanges and queues
+- Publisher confirms
+- Manual acknowledgements
+- Dead-letter exchange
+- Retry queue
+- Message schema/versioning
+- Consumer idempotency records
+- Correlation IDs in messages
+
+### Transactional outbox
+
+Create an outbox worker that:
+
+1. Selects unpublished events with row locking.
+2. Publishes them using broker confirms.
+3. Marks them published only after confirmation.
+4. Retries transient broker failures.
+5. Moves permanently failing events to an operational failure state.
+
+### Worker architecture
+
+Implement separate worker entry points for:
+
+- Job processing
+- Notification delivery
+- Scheduled workflow creation
+- Outbox publishing
+- Recovery/reconciliation
+
+### Job claiming
+
+Use PostgreSQL row locking with `FOR UPDATE SKIP LOCKED`.
+
+Each claim should:
+
+- Assign a worker ID
+- Increment attempt count
+- Set lease expiry
+- Set heartbeat metadata
+- Enforce maximum attempts
+- Commit before external provider work
+
+### Failure handling
+
+Implement:
+
+- Exponential backoff with jitter
+- Retry limits
+- Job leases
+- Heartbeats
+- Expired-lease recovery
+- Cooperative cancellation
+- Dead-letter handling
+- Manual retry for eligible jobs
+- Provider timeout handling
+- `uncertain` status and reconciliation
+
+### Required tests
+
+- Duplicate RabbitMQ delivery
+- Worker crash after claim
+- Worker crash after provider acceptance
+- Expired lease recovery
+- Retry budget exhaustion
+- Dead-letter routing
+- Outbox transaction rollback
+- Outbox republishing after broker failure
+- Queue backpressure
+
+---
+
+## Phase 5 — Notification channels
+
+Start with email through Mailpit or a mock provider.
+
+### Notification model
+
+Support:
+
+- Email recipient and content
+- Provider request identifier
+- Delivery status
+- Attempt history
+- Provider response metadata
+- Redacted error details
+- Idempotency key
+
+### Delivery states
+
+```text
+pending
+sending
+accepted
+delivered
+failed
+uncertain
+```
+
+### Provider safety
+
+The notification worker must account for the case where:
+
+1. The provider accepts the message.
+2. The worker crashes before recording success.
+3. The job is retried.
+
+Use provider-side idempotency where available. Otherwise, reconcile using provider request IDs or maintain an explicit uncertain-delivery workflow.
+
+Later add:
+
+- Webhook delivery
+- SMS
+- Push notifications
+
+---
+
+## Phase 6 — Scheduling and batches
+
+Implement:
+
+- Cron or interval schedules
+- Time zone-aware execution
+- Duplicate schedule prevention
+- Scheduler lease
+- Batch chunking
+- Per-item failure tracking
+- Maximum batch size
+- Queue-depth-based backpressure
+
+The scheduler should use a database-based claim or distributed lease so multiple scheduler instances cannot create duplicate runs.
+
+---
+
+## Phase 7 — Redis, rate limiting, and caching
+
+Use Redis for:
+
+- User/IP rate limits
+- Short-lived authorization or lookup caches
+- Access-token revocation cache
+- Scheduler and worker leases
+- Idempotency lookup acceleration
+
+Define explicit behavior for Redis outages:
+
+- Authentication revocation checks should fail closed.
+- Rate-limit failures should not silently become unlimited access.
+- Cache misses may fall back to PostgreSQL where safe.
+- Lease acquisition must fail rather than assume ownership.
+
+Add cache invalidation for:
+
+- User status
+- Permissions
+- Workflow metadata
+- Revocation records
+
+---
+
+## Phase 8 — Admin and operational APIs
+
+Implement:
+
+- User search
+- Suspend/reactivate users
+- Cross-user job inspection
+- Manual job retry
+- Queue health
+- Audit log search
+- Operational metrics
+- Controlled reconciliation endpoints
+
+Internal routes must require service authentication and should not be exposed through the public API gateway.
+
+---
+
+## Phase 9 — Observability and operations
+
+### Metrics
+
+Expose:
+
+- API request rate
+- Error rate
+- p50/p95/p99 latency
+- Authentication failures
+- Refresh-token reuse detections
+- Rate-limit rejections
+- Database pool utilization
+- Query latency
+- Lock waits
+- Queue depth
+- Job age
+- Retry counts
+- Worker concurrency
+- Workflow success rate
+- Provider failures
+- Redis latency and cache hit ratio
+
+### Logging
+
+Use structured JSON logs with:
+
+- Request ID
+- Trace ID
+- User ID where appropriate
+- Workflow/run/job IDs
+- Worker ID
+- Event ID
+- Outcome and duration
+
+Never log:
+
+- Passwords
+- Access tokens
+- Refresh tokens
+- Reset links
+- Full notification content
+- Provider secrets
+
+### Tracing
+
+Add OpenTelemetry spans across:
+
+- HTTP request
+- Database transaction
+- Outbox publication
+- RabbitMQ consumption
+- Job execution
+- Provider request
+
+---
+
+## Phase 10 — Frontend
+
+Build the React application after the API contracts stabilize.
+
+### Initial screens
+
+- Login/register
+- Session management
+- Workflow list
+- Workflow editor
+- Workflow detail
+- Run history
+- Job detail
+- Notification history
+- Admin operations dashboard
+
+### Frontend security
+
+- Avoid storing long-lived credentials in local storage.
+- Use secure refresh-cookie authentication.
+- Handle expired access tokens through refresh rotation.
+- Display stable API error messages.
+- Prevent accidental duplicate run submissions with idempotency keys.
+
+---
+
+## Phase 11 — Testing and failure simulation
+
+### Test groups
+
+```text
+tests/
+├── unit/
+├── integration/
+├── auth_security/
+├── concurrency/
+├── messaging/
+├── failure_recovery/
+├── performance/
+└── contract/
+```
+
+### Critical acceptance scenarios
+
+The system is not complete until these pass:
+
+- Duplicate run requests create one logical run.
+- Two workers cannot claim the same job.
+- Expired leases are recovered.
+- A duplicate event has no duplicate side effect.
+- Refresh-token rotation is serialized.
+- Replayed refresh tokens are rejected.
+- Revoked access tokens are rejected.
+- Outbox and business state commit or roll back together.
+- Provider timeout produces a safe uncertain state.
+- A queue backlog activates backpressure.
+- Unauthorized resource IDs cannot expose another user's data.
+- Redis and RabbitMQ outages follow documented fail-open/fail-closed behavior.
+- Batch failures follow the documented item-level policy.
+
+---
+
+## Suggested milestone order
+
+| Milestone | Main outcome |
+|---|---|
+| 1 | Repository, Docker Compose, configuration, health checks |
+| 2 | PostgreSQL schema, migrations, exception handling |
+| 3 | Registration, login, access tokens, sessions |
+| 4 | Refresh rotation, revocation, RBAC, audit logging |
+| 5 | Workflow CRUD and authorization |
+| 6 | Workflow runs, jobs, idempotency, state transitions |
+| 7 | Outbox and RabbitMQ integration |
+| 8 | Worker claiming, retries, leases, dead letters |
+| 9 | Email delivery and uncertain-result reconciliation |
+| 10 | Scheduling, batching, backpressure |
+| 11 | Redis rate limits and caching |
+| 12 | Admin APIs and operational dashboards |
+| 13 | Frontend dashboard |
+| 14 | Metrics, tracing, load testing, failure injection |
+| 15 | Production hardening and runbooks |
+
+## First implementation slice
+
+The first coding increment should be deliberately small but executable:
+
+1. Create the repository structure.
+2. Add backend dependency management.
+3. Add FastAPI application factory.
+4. Add configuration validation.
+5. Add PostgreSQL, Redis, RabbitMQ, and Mailpit Compose services.
+6. Add `/internal/health/live`.
+7. Add `/internal/health/ready`.
+8. Add SQLAlchemy and Alembic setup.
+9. Add a minimal migration.
+10. Add tests proving startup, health checks, and configuration failure behavior.
+
+After that, implement Identity & Sessions before any workflow functionality.
